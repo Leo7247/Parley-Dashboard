@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Parley Bot — Owner Admin Panel</title>
+<style>
+  :root { --bg0:#1e1f22; --bg1:#2b2d31; --bg2:#313338; --line:#3f4147; --txt:#dbdee1; --mut:#949ba4; --accent:#5865f2; --ok:#23a559; --bad:#da373c; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:var(--bg0); color:var(--txt); padding:24px 16px; }
+  .wrap { max-width:940px; margin:0 auto; }
+  .card { background:var(--bg1); border:1px solid var(--line); border-radius:6px; padding:18px; margin-bottom:16px; }
+  h1, h2 { color:#fff; margin-bottom:12px; }
+  input, select { background:var(--bg0); color:#fff; border:1px solid var(--line); border-radius:4px; padding:8px 10px; font-size:13px; width:100%; }
+  button, a.btn { background:var(--accent); color:#fff; border:none; border-radius:4px; padding:8px 14px; font-size:13px; font-weight:600; cursor:pointer; text-decoration:none; }
+  button.ok { background:var(--ok); }
+  button.bad { background:var(--bad); }
+  button.alt { background:#4e5058; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; }
+  .stat { background:var(--bg0); border:1px solid var(--line); border-radius:6px; padding:12px; }
+  .stat small { color:var(--mut); font-size:11px; text-transform:uppercase; }
+  .stat div { color:#fff; font-size:18px; font-weight:700; margin-top:4px; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; align-items:center; }
+  .log { background:#111214; border:1px solid var(--line); border-radius:4px; padding:12px; font-family:ui-monospace,Consolas,monospace; font-size:12px; max-height:280px; overflow-y:auto; white-space:pre-wrap; }
+  .item { display:flex; justify-content:space-between; align-items:center; background:var(--bg0); padding:10px; border-radius:4px; margin-bottom:8px; font-size:13px; gap:8px; }
+  .hidden { display:none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="row" style="justify-content:space-between;margin-top:0;margin-bottom:14px;">
+    <h1 style="margin:0;">Parley Owner Admin Panel</h1>
+    <a class="btn alt" href="index.html">Back to Dashboard</a>
+  </div>
+
+  <div class="card" id="loginCard">
+    <h2>Admin Login</h2>
+    <div class="grid">
+      <input id="proxyUrl" placeholder="Proxy URL (e.g. https://app.vercel.app/api/proxy)">
+      <input id="adminPass" type="password" placeholder="Admin Password">
+    </div>
+    <div class="row">
+      <button class="ok" id="btnLogin">Unlock Panel</button>
+      <span id="loginMsg" style="font-size:13px;color:var(--bad);"></span>
+    </div>
+  </div>
+
+  <div id="panel" class="hidden">
+    <div class="card">
+      <div class="row" style="justify-content:space-between;margin-top:0;margin-bottom:12px;">
+        <h2 style="margin:0;">Live Bot Health</h2>
+        <div class="row" style="margin:0;">
+          <button onclick="refresh()">Refresh</button>
+          <button class="alt" onclick="resync()">Resync Slash Cmds</button>
+          <button class="alt" onclick="downloadBackup()">Backup DB</button>
+          <button class="bad" onclick="restartBot()">Restart Bot</button>
+        </div>
+      </div>
+      <div class="grid" id="healthStats"></div>
+    </div>
+
+    <div class="card">
+      <h2>Set Bot Presence</h2>
+      <div class="grid">
+        <select id="pStatus"><option value="online">Online</option><option value="idle">Idle</option><option value="dnd">Do Not Disturb</option><option value="invisible">Invisible</option></select>
+        <select id="pType"><option value="playing">Playing</option><option value="watching">Watching</option><option value="listening">Listening</option><option value="competing">Competing</option></select>
+        <input id="pText" placeholder="Activity text (e.g. /help)">
+      </div>
+      <div class="row"><button class="ok" onclick="setPresence()">Update Presence</button></div>
+    </div>
+
+    <div class="card">
+      <h2>Connected Servers</h2>
+      <div id="guildList"></div>
+    </div>
+
+    <div class="card">
+      <h2>Recent Console Logs</h2>
+      <div class="log" id="logBox"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+$('proxyUrl').value = localStorage.getItem('parley_proxy') || '/api/proxy';
+
+async function adminApi(path, method = 'GET', body = null) {
+  const base = $('proxyUrl').value.trim().replace(/\/+$/, '');
+  const res = await fetch(`${base}?path=${encodeURIComponent(path)}`, {
+    method,
+    headers: { 'Content-Type': 'application/json', 'X-Admin-Password': $('adminPass').value },
+    body: body ? JSON.stringify(body) : undefined
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  return data;
+}
+
+$('btnLogin').onclick = async () => {
+  localStorage.setItem('parley_proxy', $('proxyUrl').value.trim() || '/api/proxy');
+  $('loginMsg').textContent = '';
+  try {
+    await adminApi('/v1/admin/verify', 'POST', {});
+    $('loginCard').classList.add('hidden');
+    $('panel').classList.remove('hidden');
+    await refresh();
+  } catch (e) {
+    $('loginMsg').textContent = e.message;
+  }
+};
+
+async function refresh() {
+  const d = await adminApi('/v1/admin/overview');
+  const b = d.bot;
+  $('healthStats').innerHTML = [
+    ['Bot', b.tag], ['Ping', b.ping + 'ms'], ['Uptime', Math.floor(b.uptimeSec / 60) + 'm'],
+    ['RAM (RSS)', b.rssMb + ' MB'], ['Heap', b.heapMb + ' MB'], ['Boot #', b.bootCount],
+    ['Port', b.port], ['Node', b.node]
+  ].map(([k, v]) => `<div class="stat"><small>${esc(k)}</small><div>${esc(v)}</div></div>`).join('');
+
+  $('guildList').innerHTML = d.guilds.map(g => `
+    <div class="item">
+      <span><strong>${esc(g.name)}</strong> (${esc(g.id)}) • ${g.members} members • ${g.boosts} boosts</span>
+      <button class="bad" style="padding:5px 10px;font-size:12px;" onclick="leaveGuild('${esc(g.id)}','${esc(g.name)}')">Leave</button>
+    </div>`).join('');
+
+  $('logBox').textContent = d.logs.map(l => `[${new Date(l.ts).toLocaleTimeString()}] [${l.level.toUpperCase()}] ${l.text}`).join('\n') || 'No logs yet.';
+}
+
+async function setPresence() {
+  await adminApi('/v1/admin/presence', 'POST', { status: $('pStatus').value, type: $('pType').value, activity: $('pText').value });
+  alert('Presence updated!');
+}
+async function resync() {
+  const r = await adminApi('/v1/admin/resync-commands', 'POST', {});
+  alert(`Resynced ${r.count} slash commands!`);
+}
+async function leaveGuild(id, name) {
+  if (!confirm(`Make bot leave "${name}"?`)) return;
+  await adminApi('/v1/admin/leave-guild', 'POST', { guildId: id });
+  await refresh();
+}
+async function downloadBackup() {
+  const r = await adminApi('/v1/admin/backup');
+  const blob = new Blob([JSON.stringify(r.database, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `parley-backup-${Date.now()}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+}
+async function restartBot() {
+  if (!confirm('Restart the bot process now?')) return;
+  await adminApi('/v1/admin/restart', 'POST', {});
+  alert('Restart signal sent. Give Wispbyte ~10 seconds to bring it back online.');
+}
+</script>
+</body>
+</html>
