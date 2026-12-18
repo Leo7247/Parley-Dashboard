@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Parley Bot — Server Dashboard</title>
+<style>
+  :root {
+    --bg0: #1e1f22; --bg1: #2b2d31; --bg2: #313338; --inp: #1e1f22;
+    --line: #3f4147; --txt: #dbdee1; --mut: #949ba4;
+    --accent: #5865f2; --ok: #23a559; --bad: #da373c; --warn: #f0b232;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg0); color: var(--txt); min-height: 100vh; }
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+    padding: 12px 20px; background: var(--bg1); border-bottom: 1px solid var(--line);
+  }
+  .brand { font-weight: 700; color: #fff; display: flex; align-items: center; gap: 10px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--bad); display: inline-block; }
+  .dot.on { background: var(--ok); }
+  .conn { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  input, select, textarea {
+    background: var(--inp); color: #fff; border: 1px solid var(--line);
+    border-radius: 4px; padding: 8px 10px; font-size: 13px; width: 100%;
+  }
+  .conn input { width: 280px; }
+  button, a.btn {
+    background: var(--accent); color: #fff; border: none; border-radius: 4px;
+    padding: 8px 14px; font-size: 13px; font-weight: 600; cursor: pointer; text-decoration: none;
+  }
+  button.ok { background: var(--ok); }
+  button.bad { background: var(--bad); }
+  button.alt { background: #4e5058; }
+  .layout { display: grid; grid-template-columns: 240px 1fr; min-height: calc(100vh - 57px); }
+  @media (max-width: 780px) { .layout { grid-template-columns: 1fr; } }
+  aside { background: var(--bg1); border-right: 1px solid var(--line); padding: 14px; }
+  aside h3 { font-size: 11px; color: var(--mut); text-transform: uppercase; letter-spacing: .5px; margin: 12px 0 8px; }
+  .nav-btn {
+    width: 100%; text-align: left; background: transparent; color: var(--txt);
+    padding: 8px 10px; border-radius: 4px; margin-bottom: 4px; font-weight: 500;
+  }
+  .nav-btn.active, .nav-btn:hover { background: var(--bg2); color: #fff; }
+  main { padding: 20px; background: var(--bg2); }
+  .card { background: var(--bg1); border: 1px solid var(--line); border-radius: 6px; padding: 18px; margin-bottom: 16px; }
+  .card h2 { font-size: 16px; color: #fff; margin-bottom: 12px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+  label.lbl { display: block; font-size: 11px; font-weight: 700; color: var(--mut); text-transform: uppercase; margin-bottom: 5px; }
+  .chk { display: flex; align-items: center; gap: 8px; font-size: 13px; margin: 6px 0; }
+  .chk input { width: auto; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+  .stat { background: var(--bg0); border: 1px solid var(--line); border-radius: 6px; padding: 14px; }
+  .stat small { color: var(--mut); font-size: 11px; text-transform: uppercase; }
+  .stat div { font-size: 20px; font-weight: 700; color: #fff; margin-top: 4px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
+  .item { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px; background: var(--bg0); border-radius: 4px; margin-bottom: 8px; font-size: 13px; }
+  .hidden { display: none !important; }
+  #toast {
+    position: fixed; bottom: 18px; right: 18px; background: var(--ok); color: #fff;
+    padding: 10px 16px; border-radius: 4px; font-size: 13px; font-weight: 600; display: none;
+  }
+  #toast.err { background: var(--bad); }
+</style>
+</head>
+<body>
+<div class="topbar">
+  <div class="brand">
+    <span class="dot" id="statusDot"></span>
+    <span>Parley Dashboard</span>
+    <span id="botLabel" style="color:var(--mut);font-size:12px;font-weight:500;">Disconnected</span>
+  </div>
+  <div class="conn">
+    <input id="proxyUrl" placeholder="Proxy URL (e.g. https://app.vercel.app/api/proxy)">
+    <button id="btnConnect">Connect</button>
+    <a class="btn alt" href="admin.html">Admin Panel</a>
+  </div>
+</div>
+
+<div class="layout">
+  <aside>
+    <h3>Server</h3>
+    <select id="guildSelect"><option value="">Connect first...</option></select>
+    <h3>Modules</h3>
+    <button class="nav-btn active" data-tab="overview">Overview</button>
+    <button class="nav-btn" data-tab="welcome">Welcome &amp; Leave</button>
+    <button class="nav-btn" data-tab="leveling">Leveling &amp; Roles</button>
+    <button class="nav-btn" data-tab="automod">AutoMod &amp; Logs</button>
+    <button class="nav-btn" data-tab="ai">Parley AI &amp; Knowledge</button>
+    <button class="nav-btn" data-tab="music">Music &amp; Giveaways</button>
+    <button class="nav-btn" data-tab="announce">Announcements</button>
+  </aside>
+
+  <main>
+    <section id="tab-overview">
+      <div class="card">
+        <h2>Bot &amp; Server Overview</h2>
+        <div class="stats" id="statsGrid">
+          <div class="stat"><small>Members</small><div>—</div></div>
+          <div class="stat"><small>Boosts</small><div>—</div></div>
+          <div class="stat"><small>Ping</small><div>—</div></div>
+          <div class="stat"><small>Warnings</small><div>—</div></div>
+          <div class="stat"><small>Stickies</small><div>—</div></div>
+          <div class="stat"><small>Reaction Roles</small><div>—</div></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-welcome" class="hidden">
+      <div class="card">
+        <h2>Welcome, Leave &amp; Auto-Role</h2>
+        <div class="grid">
+          <div><label class="lbl">Welcome Channel</label><select id="welcomeChannelId"></select></div>
+          <div><label class="lbl">Auto Role</label><select id="autoRoleId"></select></div>
+          <div><label class="lbl">Welcome Format</label><select id="welcomeFormat"><option value="embed">Embed</option><option value="text">Text</option></select></div>
+          <div><label class="lbl">Card Accent Color</label><input id="welcomeCardColor" placeholder="#2ECC71"></div>
+        </div>
+        <label class="chk"><input type="checkbox" id="welcomeCardEnabled"> Enable Welcome PNG Card</label>
+        <div style="margin-top:10px;"><label class="lbl">Welcome Message</label><textarea id="welcomeMessage" rows="2"></textarea></div>
+        <div style="margin-top:10px;"><label class="lbl">Leave Message</label><textarea id="leaveMessage" rows="2"></textarea></div>
+        <div class="row"><button class="ok" id="saveWelcome">Save Welcome Settings</button></div>
+      </div>
+    </section>
+
+    <section id="tab-leveling" class="hidden">
+      <div class="card">
+        <h2>Leveling, Boosts &amp; Utility Channels</h2>
+        <div class="grid">
+          <div><label class="lbl">Level-Up Channel</label><select id="levelUpChannelId"></select></div>
+          <div><label class="lbl">Global XP Multiplier</label><input id="globalXpMultiplier" type="number" step="0.1" min="0" max="10"></div>
+          <div><label class="lbl">Boost Channel</label><select id="boostChannelId"></select></div>
+          <div><label class="lbl">Starboard Channel</label><select id="starboardChannelId"></select></div>
+          <div><label class="lbl">Starboard Threshold</label><input id="starboardThreshold" type="number" min="1" max="20"></div>
+          <div><label class="lbl">Suggestions Channel</label><select id="suggestionChannelId"></select></div>
+        </div>
+        <label class="chk"><input type="checkbox" id="levelUpEnabled"> Level-Up Announcements Enabled</label>
+        <label class="chk"><input type="checkbox" id="levelUpCardEnabled"> Level-Up PNG Card Enabled</label>
+        <label class="chk"><input type="checkbox" id="levelRoleStack"> Stack Level Roles</label>
+        <label class="chk"><input type="checkbox" id="voiceXpEnabled"> Voice XP Enabled</label>
+        <div style="margin-top:10px;"><label class="lbl">Level-Up Message</label><textarea id="levelUpMessage" rows="2"></textarea></div>
+        <div class="row"><button class="ok" id="saveLeveling">Save Leveling Settings</button></div>
+      </div>
+    </section>
+
+    <section id="tab-automod" class="hidden">
+      <div class="card">
+        <h2>AutoMod &amp; Modlog Events</h2>
+        <div class="grid">
+          <div><label class="lbl">Modlog Channel</label><select id="logChannelId"></select></div>
+          <div><label class="lbl">Spam Threshold (msgs)</label><input id="amSpamFreq" type="number" min="2" max="20"></div>
+        </div>
+        <div class="grid" style="margin-top:10px;">
+          <div>
+            <label class="lbl">AutoMod Protections</label>
+            <label class="chk"><input type="checkbox" id="amEnabled"> Master AutoMod Enabled</label>
+            <label class="chk"><input type="checkbox" id="amFlagword"> Flag Words</label>
+            <label class="chk"><input type="checkbox" id="amSpam"> Anti-Spam</label>
+            <label class="chk"><input type="checkbox" id="amInvite"> Anti-Invite Links</label>
+            <label class="chk"><input type="checkbox" id="amCaps"> Anti-Caps</label>
+          </div>
+          <div>
+            <label class="lbl">Modlog Events</label>
+            <label class="chk"><input type="checkbox" id="mlJoins"> Joins / Leaves</label>
+            <label class="chk"><input type="checkbox" id="mlLifecycle"> Bot Lifecycle</label>
+            <label class="chk"><input type="checkbox" id="mlBoosts"> Boosts</label>
+            <label class="chk"><input type="checkbox" id="mlMod"> Moderation</label>
+            <label class="chk"><input type="checkbox" id="mlMsg"> Messages</label>
+          </div>
+        </div>
+        <div style="margin-top:10px;"><label class="lbl">Custom Flagged Words (comma-separated)</label><input id="amWords" placeholder="word1, word2"></div>
+        <div class="row"><button class="ok" id="saveAutomod">Save AutoMod &amp; Logs</button></div>
+      </div>
+    </section>
+
+    <section id="tab-ai" class="hidden">
+      <div class="card">
+        <h2>Parley AI Settings</h2>
+        <div class="grid">
+          <div><label class="lbl">Nickname</label><input id="aiNick"></div>
+          <div><label class="lbl">Default Model</label><select id="aiModel"><option value="mind">Parley Mind</option><option value="openai">ChatGPT</option></select></div>
+          <div><label class="lbl">Tone Style</label><select id="aiStyle"><option value="default">Default</option><option value="polite">Polite</option><option value="moderate">Moderate</option><option value="rude">Rude</option><option value="custom">Custom</option></select></div>
+          <div><label class="lbl">Auto-Reply Channel</label><select id="aiChannel"></select></div>
+        </div>
+        <label class="chk"><input type="checkbox" id="aiEnabled"> Parley AI Enabled</label>
+        <label class="chk"><input type="checkbox" id="aiMention"> Reply on @Mention</label>
+        <label class="chk"><input type="checkbox" id="aiWeb"> Default Web Search</label>
+        <div style="margin-top:10px;"><label class="lbl">Custom Server Instructions</label><textarea id="aiInstr" rows="2"></textarea></div>
+        <div class="row"><button class="ok" id="saveAi">Save Parley AI Settings</button></div>
+      </div>
+
+      <div class="card">
+        <h2>Server Knowledge Base</h2>
+        <div class="row" style="margin-top:0;margin-bottom:12px;">
+          <input id="kbInput" placeholder="Add a server rule, FAQ, or fact for Parley AI..." style="flex:1;min-width:220px;">
+          <button id="btnAddKb">Add Entry</button>
+        </div>
+        <div id="kbList"></div>
+      </div>
+    </section>
+
+    <section id="tab-music" class="hidden">
+      <div class="card">
+        <h2>Live Voice Music Player</h2>
+        <div id="musicBox" style="font-size:13px;color:var(--mut);">No active music session.</div>
+        <div class="row">
+          <button class="alt" onclick="musicAct('pause')">Pause</button>
+          <button class="ok" onclick="musicAct('resume')">Resume</button>
+          <button class="bad" onclick="musicAct('stop')">Stop</button>
+          <input id="musicVol" type="number" min="10" max="150" value="70" style="width:90px;">
+          <button onclick="musicAct('volume')">Set Vol %</button>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Giveaways</h2>
+        <div id="gwList" style="font-size:13px;color:var(--mut);">No giveaways yet.</div>
+      </div>
+    </section>
+
+    <section id="tab-announce" class="hidden">
+      <div class="card">
+        <h2>Send Announcement / Embed</h2>
+        <div class="grid">
+          <div><label class="lbl">Target Channel</label><select id="annChannel"></select></div>
+          <div><label class="lbl">Embed Color</label><input id="annColor" value="#5865F2"></div>
+        </div>
+        <div style="margin-top:10px;"><label class="lbl">Embed Title</label><input id="annTitle" placeholder="Server Update"></div>
+        <div style="margin-top:10px;"><label class="lbl">Embed Description</label><textarea id="annDesc" rows="4" placeholder="Write your announcement..."></textarea></div>
+        <div style="margin-top:10px;"><label class="lbl">Plain Message / Ping (Optional)</label><input id="annContent" placeholder="@everyone or leave blank"></div>
+        <div class="row"><button class="ok" id="btnSendAnn">Send to Channel</button></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div id="toast"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+
+let proxyBase = localStorage.getItem('parley_proxy') || '/api/proxy';
+let currentGuildId = '';
+let currentData = null;
+let botPing = -1;
+
+$('proxyUrl').value = proxyBase;
+
+function toast(msg, isErr = false) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.className = isErr ? 'err' : '';
+  t.style.display = 'block';
+  clearTimeout(window.__toastTimer);
+  window.__toastTimer = setTimeout(() => t.style.display = 'none', 2800);
+}
+
+async function api(path, opts = {}) {
+  const url = `${proxyBase.replace(/\/+$/, '')}?path=${encodeURIComponent(path)}`;
+  const res = await fetch(url, {
+    method: opts.method || 'GET',
+    headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
+    body: opts.body ? JSON.stringify(opts.body) : undefined
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  return data;
+}
+
+function fillSelect(selId, items, selectedVal, allowNone = true) {
+  const el = $(selId);
+  el.innerHTML = (allowNone ? '<option value="">— None —</option>' : '') +
+    items.map(x => `<option value="${esc(x.id)}" ${x.id === selectedVal ? 'selected' : ''}>${esc(x.prefix || '')}${esc(x.name)}</option>`).join('');
+}
+
+async function connect() {
+  proxyBase = $('proxyUrl').value.trim() || '/api/proxy';
+  localStorage.setItem('parley_proxy', proxyBase);
+  try {
+    const status = await api('/v1/status');
+    botPing = status.ping;
+    $('statusDot').classList.add('on');
+    $('botLabel').textContent = `${status.username || 'Bot'} • ${status.guildCount} servers • ${status.ping}ms`;
+    const { guilds } = await api('/v1/guilds');
+    $('guildSelect').innerHTML = guilds.map(g => `<option value="${esc(g.id)}">${esc(g.name)} (${g.memberCount})</option>`).join('');
+    if (guilds.length) await loadGuild(guilds[0].id);
+    toast('Connected to Parley Bot!');
+  } catch (e) {
+    $('statusDot').classList.remove('on');
+    $('botLabel').textContent = 'Connection failed';
+    toast(e.message, true);
+  }
+}
+
+async function loadGuild(gid) {
+  currentGuildId = gid;
+  const data = await api(`/v1/guilds/${gid}`);
+  currentData = data;
+  const { guild, settings: s, automod: am, modlogEvents: ml, parleyAI: ai } = data;
+  const textCh = guild.channels.map(c => ({ id: c.id, name: c.name, prefix: '#' }));
+  const roles = guild.roles.map(r => ({ id: r.id, name: r.name, prefix: '@' }));
+
+  $('statsGrid').innerHTML = [
+    ['Members', guild.memberCount],
+    ['Boosts', `${guild.boostCount} (T${guild.boostTier})`],
+    ['Ping', `${botPing}ms`],
+    ['Warnings', data.warningsCount],
+    ['Stickies', data.stickiesCount],
+    ['Reaction Roles', data.reactionRolesCount]
+  ].map(([k, v]) => `<div class="stat"><small>${esc(k)}</small><div>${esc(v)}</div></div>`).join('');
+
+  fillSelect('welcomeChannelId', textCh, s.welcomeChannelId);
+  fillSelect('autoRoleId', roles, s.autoRoleId);
+  fillSelect('levelUpChannelId', textCh, s.levelUpChannelId);
+  fillSelect('boostChannelId', textCh, s.boostChannelId);
+  fillSelect('starboardChannelId', textCh, s.starboardChannelId);
+  fillSelect('suggestionChannelId', textCh, s.suggestionChannelId);
+  fillSelect('logChannelId', textCh, s.logChannelId);
+  fillSelect('aiChannel', textCh, ai.autoChannelId);
+  fillSelect('annChannel', textCh, '', false);
+
+  $('welcomeFormat').value = s.welcomeFormat || 'embed';
+  $('welcomeCardColor').value = s.welcomeCardColor || '#2ECC71';
+  $('welcomeCardEnabled').checked = Boolean(s.welcomeCardEnabled);
+  $('welcomeMessage').value = s.welcomeMessage || '';
+  $('leaveMessage').value = s.leaveMessage || '';
+
+  $('globalXpMultiplier').value = s.globalXpMultiplier ?? 1;
+  $('starboardThreshold').value = s.starboardThreshold ?? 3;
+  $('levelUpEnabled').checked = Boolean(s.levelUpEnabled);
+  $('levelUpCardEnabled').checked = Boolean(s.levelUpCardEnabled);
+  $('levelRoleStack').checked = Boolean(s.levelRoleStack);
+  $('voiceXpEnabled').checked = Boolean(s.voiceXpEnabled);
+  $('levelUpMessage').value = s.levelUpMessage || '';
+
+  $('amEnabled').checked = Boolean(am.enabled);
+  $('amFlagword').checked = Boolean(am.flagword);
+  $('amSpam').checked = Boolean(am.spam);
+  $('amInvite').checked = Boolean(am.antiInvite);
+  $('amCaps').checked = Boolean(am.antiCaps);
+  $('amSpamFreq').value = am.spamFrequency ?? 4;
+  $('amWords').value = (am.customWords || []).join(', ');
+
+  $('mlJoins').checked = Boolean(ml.joins_leaves);
+  $('mlLifecycle').checked = Boolean(ml.bot_lifecycle);
+  $('mlBoosts').checked = Boolean(ml.boosts);
+  $('mlMod').checked = Boolean(ml.moderation);
+  $('mlMsg').checked = Boolean(ml.messages);
+
+  $('aiNick').value = ai.nickname || 'Parley';
+  $('aiModel').value = ai.defaultModel || 'mind';
+  $('aiStyle').value = ai.style || 'default';
+  $('aiEnabled').checked = Boolean(ai.enabled);
+  $('aiMention').checked = Boolean(ai.mentionReply);
+  $('aiWeb').checked = Boolean(ai.defaultWebSearch);
+  $('aiInstr').value = ai.customInstructions || '';
+
+  renderKb(ai.knowledge?.entries || []);
+  renderMusic(data.music);
+  renderGiveaways(data.giveaways || []);
+}
+
+function renderKb(entries) {
+  if (!entries.length) {
+    $('kbList').innerHTML = '<div style="color:var(--mut);font-size:13px;">No knowledge entries yet.</div>';
+    return;
+  }
+  $('kbList').innerHTML = entries.map(e => `
+    <div class="item">
+      <span><strong>#${esc(e.id)}</strong> ${esc(e.text)}</span>
+      <button class="bad" style="padding:5px 10px;font-size:12px;" onclick="delKb(${Number(e.id)})">Delete</button>
+    </div>`).join('');
+}
+
+function renderMusic(m) {
+  if (!m || !m.active) { $('musicBox').textContent = 'No active music session.'; return; }
+  $('musicBox').innerHTML = `<strong>${esc(m.trackTitle)}</strong> in <code>${esc(m.channelName)}</code> • Vol: ${esc(m.volume)}% • ${m.paused ? 'Paused' : 'Playing'}`;
+  $('musicVol').value = m.volume || 70;
+}
+
+function renderGiveaways(list) {
+  if (!list.length) { $('gwList').textContent = 'No giveaways in this server.'; return; }
+  $('gwList').innerHTML = list.map(gw => `
+    <div class="item">
+      <span><strong>${esc(gw.title)}</strong> — ${gw.participants} entries • ${gw.ended ? 'Ended' : 'Active'}</span>
+      ${gw.ended ? '' : `<button class="bad" style="padding:5px 10px;font-size:12px;" onclick="endGw('${esc(gw.id)}')">End Now</button>`}
+    </div>`).join('');
+}
+
+async function patchGuild(body, msg) {
+  if (!currentGuildId) return toast('Select a server first', true);
+  try {
+    await api(`/v1/guilds/${currentGuildId}/settings`, { method: 'PATCH', body });
+    toast(msg);
+  } catch (e) { toast(e.message, true); }
+}
+
+$('saveWelcome').onclick = () => patchGuild({
+  settings: {
+    welcomeChannelId: $('welcomeChannelId').value || null,
+    autoRoleId: $('autoRoleId').value || null,
+    welcomeFormat: $('welcomeFormat').value,
+    welcomeCardColor: $('welcomeCardColor').value.trim() || '#2ECC71',
+    welcomeCardEnabled: $('welcomeCardEnabled').checked,
+    welcomeMessage: $('welcomeMessage').value,
+    leaveMessage: $('leaveMessage').value
+  }
+}, 'Welcome settings saved!');
+
+$('saveLeveling').onclick = () => patchGuild({
+  settings: {
+    levelUpChannelId: $('levelUpChannelId').value || null,
+    globalXpMultiplier: Number($('globalXpMultiplier').value) || 1,
+    boostChannelId: $('boostChannelId').value || null,
+    starboardChannelId: $('starboardChannelId').value || null,
+    starboardThreshold: Number($('starboardThreshold').value) || 3,
+    suggestionChannelId: $('suggestionChannelId').value || null,
+    levelUpEnabled: $('levelUpEnabled').checked,
+    levelUpCardEnabled: $('levelUpCardEnabled').checked,
+    levelRoleStack: $('levelRoleStack').checked,
+    voiceXpEnabled: $('voiceXpEnabled').checked,
+    levelUpMessage: $('levelUpMessage').value
+  }
+}, 'Leveling settings saved!');
+
+$('saveAutomod').onclick = () => patchGuild({
+  settings: { logChannelId: $('logChannelId').value || null },
+  automod: {
+    enabled: $('amEnabled').checked,
+    flagword: $('amFlagword').checked,
+    spam: $('amSpam').checked,
+    antiInvite: $('amInvite').checked,
+    antiCaps: $('amCaps').checked,
+    spamFrequency: Number($('amSpamFreq').value) || 4,
+    customWords: $('amWords').value.split(',').map(s => s.trim()).filter(Boolean)
+  },
+  modlogEvents: {
+    joins_leaves: $('mlJoins').checked,
+    bot_lifecycle: $('mlLifecycle').checked,
+    boosts: $('mlBoosts').checked,
+    moderation: $('mlMod').checked,
+    messages: $('mlMsg').checked
+  }
+}, 'AutoMod & Modlogs saved!');
+
+$('saveAi').onclick = () => patchGuild({
+  parleyAI: {
+    nickname: $('aiNick').value.trim() || 'Parley',
+    defaultModel: $('aiModel').value,
+    style: $('aiStyle').value,
+    autoChannelId: $('aiChannel').value || null,
+    enabled: $('aiEnabled').checked,
+    mentionReply: $('aiMention').checked,
+    defaultWebSearch: $('aiWeb').checked,
+    customInstructions: $('aiInstr').value
+  }
+}, 'Parley AI settings saved!');
+
+$('btnAddKb').onclick = async () => {
+  const text = $('kbInput').value.trim();
+  if (!text || !currentGuildId) return;
+  try {
+    await api(`/v1/guilds/${currentGuildId}/knowledge`, { method: 'POST', body: { text } });
+    $('kbInput').value = '';
+    await loadGuild(currentGuildId);
+    toast('Knowledge entry added!');
+  } catch (e) { toast(e.message, true); }
+};
+
+window.delKb = async (id) => {
+  try {
+    await api(`/v1/guilds/${currentGuildId}/knowledge/${id}`, { method: 'DELETE' });
+    await loadGuild(currentGuildId);
+    toast('Entry deleted.');
+  } catch (e) { toast(e.message, true); }
+};
+
+window.musicAct = async (action) => {
+  if (!currentGuildId) return;
+  try {
+    await api(`/v1/guilds/${currentGuildId}/music`, {
+      method: 'POST',
+      body: action === 'volume' ? { action, volume: Number($('musicVol').value) } : { action }
+    });
+    await loadGuild(currentGuildId);
+    toast(`Music: ${action}`);
+  } catch (e) { toast(e.message, true); }
+};
+
+window.endGw = async (gwId) => {
+  try {
+    await api(`/v1/guilds/${currentGuildId}/giveaways/${gwId}/end`, { method: 'POST' });
+    await loadGuild(currentGuildId);
+    toast('Giveaway ended!');
+  } catch (e) { toast(e.message, true); }
+};
+
+$('btnSendAnn').onclick = async () => {
+  if (!currentGuildId) return;
+  try {
+    await api(`/v1/guilds/${currentGuildId}/announce`, {
+      method: 'POST',
+      body: {
+        channelId: $('annChannel').value,
+        content: $('annContent').value.trim() || undefined,
+        embed: {
+          title: $('annTitle').value.trim() || undefined,
+          description: $('annDesc').value.trim() || undefined,
+          color: $('annColor').value.trim() || '#5865F2'
+        }
+      }
+    });
+    toast('Announcement sent!');
+  } catch (e) { toast(e.message, true); }
+};
+
+$('btnConnect').onclick = connect;
+$('guildSelect').onchange = e => e.target.value && loadGuild(e.target.value);
+
+document.querySelectorAll('.nav-btn').forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    const tab = btn.dataset.tab;
+    document.querySelectorAll('main > section').forEach(s => s.classList.add('hidden'));
+    $('tab-' + tab).classList.remove('hidden');
+  };
+});
+</script>
+</body>
+</html>
